@@ -1,4 +1,3 @@
-#main.py
 import cv2
 import time
 import re
@@ -6,10 +5,14 @@ import threading
 
 from capture_frame    import (open_stream, reconnect_stream,
                                capture_frame, capture_stable_frame,
-                               resize_frame, lock_camera_controls)
+                               resize_frame, lock_camera_controls,
+                               crop_to_content)
 from preprocess_image import preprocess_image
 from extract_text     import extract_text, warmup_ocr_engine
-from speak_text       import speak_text, play_processing_cue, process_tts_queue, shutdown_tts
+from speak_text       import (speak_text, play_processing_cue,
+                               process_tts_queue, shutdown_tts,
+                               toggle_pause_resume, wait_until_done)
+from gpio_buttons     import setup_gpio, cleanup_gpio
 
 try:
     from normalize_text import normalize_for_speech
@@ -18,11 +21,23 @@ except ImportError:
     _NORM_OK = False
     print("[APP] Warning: normalize_text.py not found — OCR text used as-is.")
 
-WEBCAM_URL         = "http://10.58.64.116:8080/video"
+WEBCAM_URL       = 1
 PI_CAMERA_DEVICE = "/dev/video0"
+CAPTURE_DELAY    = 1.5
+WINDOW_NAME      = "TextVision  |  [C] Capture   [N] Next   [Q] Quit"
 
-CAPTURE_DELAY = 1.5
-WINDOW_NAME   = "TextVision  |  [C] Capture   [N] Next   [Q] Quit"
+_gpio_capture_flag      = False
+_gpio_capture_flag_lock = threading.Lock()
+
+
+def _gpio_capture_cb():
+    global _gpio_capture_flag
+    with _gpio_capture_flag_lock:
+        _gpio_capture_flag = True
+
+
+def _gpio_pause_cb():
+    toggle_pause_resume()
 
 
 def window_was_closed(window_name: str) -> bool:
@@ -51,12 +66,13 @@ _worker_result = {"text": None, "done": False, "valid": False}
 _worker_lock   = threading.Lock()
 
 
-def ocr_worker(captured_frame, last_spoken_ref):
+def ocr_worker(captured_frame, last_spoken_ref, on_done_cb=None):
     global _worker_result
     try:
-        processed = preprocess_image(captured_frame)
+        cropped   = crop_to_content(captured_frame)
+        processed = preprocess_image(cropped)
         print("[OCR] Extracting text...")
-        raw_text = extract_text(processed)
+        raw_text  = extract_text(processed)
         print(f"[OCR RAW]: {raw_text[:120]}{'...' if len(raw_text) > 120 else ''}")
 
         if not is_valid_text(raw_text):
@@ -64,8 +80,12 @@ def ocr_worker(captured_frame, last_spoken_ref):
             print("       -> Hold text CLOSER and FLAT to camera (30-40 cm)")
             print("       -> Ensure BRIGHT, even light — no shadows")
             speak_text("No clear text found. Please try again.")
+            # Wait for that short TTS clip to finish before reconnecting
+            wait_until_done()
             with _worker_lock:
                 _worker_result = {"text": None, "done": True, "valid": False}
+            if on_done_cb:
+                on_done_cb(valid=False)
             return
 
         if _NORM_OK:
@@ -82,28 +102,44 @@ def ocr_worker(captured_frame, last_spoken_ref):
         last_spoken_ref[0] = normalized_key
 
         speak_text(tts_text)
+
+        # ── KEY FIX ──────────────────────────────────────────────────────────
+        # Block here until TTS has finished playing the entire article.
+        # Only then signal on_done_cb so the camera reconnects AFTER audio,
+        # preventing the USB bus reset from crashing the audio stream.
+        # ─────────────────────────────────────────────────────────────────────
+        print("[APP] Reading complete — waiting for audio to finish...")
+        wait_until_done()
+        print("[APP] Audio finished — returning to live preview.")
+
         with _worker_lock:
             _worker_result = {"text": tts_text, "done": True, "valid": True}
+        if on_done_cb:
+            on_done_cb(valid=True)
 
     except Exception as e:
         print(f"[WORKER] Error: {e}")
         import traceback; traceback.print_exc()
         with _worker_lock:
             _worker_result = {"text": None, "done": True, "valid": False}
+        if on_done_cb:
+            on_done_cb(valid=False)
 
 
 def main():
+    global _gpio_capture_flag
+
     print("=" * 60)
-    print("  TEXTVISION  v5.4  -  Deterministic OCR Reader")
-    print("  Camera: auto-detect | OCR: PaddleOCR | TTS: Piper")
+    print("  TEXTVISION  v5.6  -  Deterministic OCR Reader")
+    print("  Camera: USB Webcam | OCR: PaddleOCR | TTS: Piper")
     print("=" * 60)
-    print("  [C]  Show text to camera -> press C to capture & read")
-    print("  [N]  Ready for next text -> reconnects camera stream")
-    print("  [Q]  Quit  (or click X to close)")
+    print("  [C / Button1]  Capture & read text")
+    print("  [N]            Reconnect camera stream")
+    print("  [Button2]      Pause / Resume speech")
+    print("  [Q]            Quit")
     print("=" * 60)
 
-    if WEBCAM_URL.isdigit():
-        lock_camera_controls(PI_CAMERA_DEVICE)
+    lock_camera_controls(PI_CAMERA_DEVICE)
 
     try:
         cap = open_stream(WEBCAM_URL)
@@ -112,13 +148,10 @@ def main():
         return
 
     warmup_ocr_engine()
+    setup_gpio(on_capture=_gpio_capture_cb, on_pause_resume=_gpio_pause_cb)
 
     cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(WINDOW_NAME, 860, 620)
-    try:
-        cv2.setWindowProperty(WINDOW_NAME, cv2.WND_PROP_TOPMOST, 1)
-    except Exception:
-        pass
 
     last_spoken_ref   = [""]
     last_capture_time = 0.0
@@ -129,6 +162,17 @@ def main():
     global _worker_result
     _worker_result = {"text": None, "done": False, "valid": False}
 
+    def _on_ocr_done(valid):
+        nonlocal stream_alive, cap
+        # At this point wait_until_done() has already returned in ocr_worker,
+        # so TTS is fully finished before we touch the camera/USB.
+        try:
+            cap = reconnect_stream(WEBCAM_URL)
+            stream_alive = True
+            print("[APP] Camera live — ready for next capture.")
+        except ConnectionError as e:
+            print(f"[APP] Auto-reconnect failed: {e}")
+
     try:
         while True:
             if window_was_closed(WINDOW_NAME):
@@ -138,8 +182,6 @@ def main():
             with _worker_lock:
                 if _worker_result["done"] and worker_running:
                     worker_running = False
-                    if _worker_result["valid"]:
-                        print("[TTS] Speaking...")
                     _worker_result["done"] = False
 
             process_tts_queue()
@@ -161,6 +203,14 @@ def main():
                 cv2.imshow(WINDOW_NAME, resize_frame(last_good_frame, target_width=860))
 
             key = cv2.waitKey(1) & 0xFF
+
+            with _gpio_capture_flag_lock:
+                gpio_triggered = _gpio_capture_flag
+                if gpio_triggered:
+                    _gpio_capture_flag = False
+
+            if gpio_triggered:
+                key = ord('c')
 
             if key in (ord('q'), ord('Q')):
                 print("\n[APP] Quitting..."); break
@@ -213,6 +263,7 @@ def main():
                 t = threading.Thread(
                     target=ocr_worker,
                     args=(stable_frame, last_spoken_ref),
+                    kwargs={"on_done_cb": _on_ocr_done},
                     daemon=True,
                 )
                 t.start()
@@ -222,9 +273,11 @@ def main():
     finally:
         safe_release(cap)
         shutdown_tts()
+        cleanup_gpio()
         cv2.destroyAllWindows()
         cv2.waitKey(1)
         print("[APP] Done. Goodbye!")
+
 
 if __name__ == "__main__":
     main()

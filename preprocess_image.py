@@ -1,10 +1,10 @@
-# preprocess_image.py  
+#preprocess_image.py
 import cv2
 import numpy as np
 
-TARGET_WIDTH    = 1600
+TARGET_WIDTH    = 2000
 MAX_DESKEW_DEG  = 5.0
-CLAHE_CLIP      = 2.0
+CLAHE_CLIP      = 2.5
 CLAHE_TILE      = (8, 8)
 
 _PROJ_ANGLE_STEP   = 0.25
@@ -78,7 +78,7 @@ def _deskew(gray: np.ndarray) -> np.ndarray:
                               flags=cv2.INTER_CUBIC,
                               borderMode=cv2.BORDER_REPLICATE)
 
-    h, w = gray.shape
+    h, w  = gray.shape
     diag  = int(np.ceil(np.sqrt(h * h + w * w)))
     pad_h = (diag - h) // 2
     pad_w = (diag - w) // 2
@@ -119,11 +119,20 @@ def _is_dark_background(gray: np.ndarray) -> bool:
     return float(np.mean(gray)) < 127.0
 
 
-def preprocess_for_print(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _sharpen_gray(gray: np.ndarray) -> np.ndarray:
+    kernel = np.array([[0, -1, 0],
+                       [-1, 5, -1],
+                       [0, -1, 0]], dtype=np.float32)
+    sharpened = cv2.filter2D(gray, -1, kernel)
+    return sharpened
+
+
+def preprocess_for_print(gray: np.ndarray) -> tuple:
     gray = _normalise_resolution(gray)
     if _is_dark_background(gray):
         gray = cv2.bitwise_not(gray)
     gray   = _normalise_contrast(gray)
+    gray   = _sharpen_gray(gray)
     gray   = _deskew(gray)
     binary = _binarise(gray)
     binary = _sharpen_binary(binary)
