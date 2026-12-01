@@ -1,4 +1,4 @@
-# 📰 Blind Byte – Offline Newspaper-to-Audio System
+# 📰 Blind Byte – Offline Newspaper-to-Audio Reader
 
 ## Overview
 
@@ -73,7 +73,7 @@ Newspaper/
 
 We collaboratively researched and evaluated different OCR and offline Text-to-Speech technologies, with each member testing different approaches on their laptops. We worked together on selecting suitable technologies, Raspberry Pi implementation, GPIO-based button controls, hardware integration, and the physical tabletop setup. We also contributed to system testing and project documentation.
 
-### My Contribution – Bhavadharini P
+## My Contribution
 
 - Researched and evaluated different OCR and offline Text-to-Speech technologies.
 - Set up and tested the OCR-to-TTS workflow.
@@ -84,7 +84,7 @@ We collaboratively researched and evaluated different OCR and offline Text-to-Sp
 
 Blind Byte explored an offline, Raspberry Pi-based approach to making printed newspaper content more accessible through speech. The project provided practical experience in Python, computer vision, OCR, text normalization, offline speech technologies, debugging, hardware integration, and collaborative development.
 
-## 📎 Resources
+## Resources
 
 - **Demo Video:** [Watch here](https://drive.google.com/drive/folders/18jAvepYMC_UX21-PBw2qVWkZJ42EYsrh?usp=drive_link)
 - **Design Files (3D/Laser Cut):** [View here](https://drive.google.com/drive/folders/1fuSufkdPWixXwZf-2qpzZ3pcUXw2vT0m?usp=drive_link)
