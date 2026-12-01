@@ -1,198 +1,88 @@
-# 📰 Blind Byte — On-Device Newspaper Reader for the Visually Impaired
+# 📰 Blind Byte – Offline Newspaper-to-Audio System
 
-An **offline, edge-AI assistive device** that lets visually impaired individuals independently read physical newspapers. The system captures an image of a newspaper page, intelligently parses its multi-column layout, skips over photos/ads, extracts the text using OCR, and converts it into natural-sounding speech — all **100% on-device**, with zero internet dependency.
+## Overview
 
----
+Blind Byte is an assistive technology project designed to help visually impaired individuals access printed newspaper content through audio.
 
-## 🎯 Problem Statement
+The system captures newspaper pages using a camera, processes the images, extracts text using Optical Character Recognition (OCR), and converts the extracted content into speech. It focuses on an offline approach using Raspberry Pi, reducing dependency on internet connectivity.
 
-Existing assistive reading apps for the visually impaired typically require an active internet connection and struggle with the broken, multi-column layout of physical newspapers. **Blind Byte** solves this by running the entire pipeline — image capture, layout parsing, OCR, and text-to-speech — locally on a Raspberry Pi.
+## Problem Statement
 
-### Technical Requirements
-- **Operating Mode:** 100% offline processing on Raspberry Pi hardware
-- **Layout Handling:** Accurately identifies column boundaries, reads column-by-column, and skips photo/graphic regions
-- **OCR Accuracy:** ≥ 85% on standard printed newspaper text
-- **Processing Latency:** ≤ 5 seconds from image capture to text extraction
-- **Audio Quality:** High-quality, natural-sounding speech (no robotic eSpeak output)
+Visually impaired individuals may face difficulties reading printed newspapers independently. Existing digital solutions may require internet access or additional manual steps.
 
-### Scope
-**In Scope:** Image preprocessing, newspaper column layout parsing, non-text (photo) filtering, OCR, offline natural speech synthesis
-**Out of Scope:** Handwritten document translation, live news feed fetching, AI-based text summarization
+Blind Byte aims to address this challenge through an accessible system that converts printed newspaper content into audio, with a focus on offline operation.
 
----
+## Proposed Workflow
 
-## 🧠 Core Functionality
+1. **Image Capture:** Capture newspaper pages using a camera.
+2. **Image Preprocessing:** Use OpenCV to prepare captured images for text extraction.
+3. **Text Extraction:** Use PaddleOCR Mobile to recognize printed newspaper text.
+4. **Text Normalization:** Process extracted text to improve readability before speech conversion.
+5. **Speech Generation:** Convert the processed text into speech using Piper TTS.
+6. **Audio Output:** Play the generated speech through a speaker or headphones.
 
-- **Image Capture** — Captures high-resolution images of physical newspapers
-- **Layout & Graphic Parsing** — Isolates multi-column text in correct reading order; skips photo/ad regions
-- **Consistent Text Extraction** — Uses PaddleOCR Mobile to read text reliably despite shadows, uneven lighting, or skewed angles
-- **Natural Audio Output** — Converts extracted text into human-like speech via the offline Piper TTS engine
+## Technology Stack
 
----
+| Category | Technologies |
+|---|---|
+| Programming Language | Python |
+| Computer Vision | OpenCV |
+| OCR | PaddleOCR Mobile |
+| Text-to-Speech | Piper TTS |
+| Hardware | Raspberry Pi 5 |
+| Camera | Logitech Brio 100 |
+| Hardware Interaction | RPi.GPIO |
 
-## 🏗️ System Architecture
+## Key Features
 
-```
-NEWSPAPER (Input)
-      │
-      ▼
-Camera Module (Logitech Brio 100, 1080p)
-      │
-      ▼
-┌─────────────────────────────────────────┐
-│           PROCESSING (On-device)         │
-│  1. Image Acquisition                    │
-│  2. Image Preprocessing (OpenCV)         │
-│     - noise removal, alignment,          │
-│       contrast enhancement, skew fix     │
-│  3. Layout Detection                     │
-│     - columns, headlines, reading order  │
-│  4. OCR Engine (PaddleOCR Mobile)        │
-│  5. Text-to-Speech Engine (Piper TTS)    │
-└─────────────────────────────────────────┘
-      │
-      ▼
-Audio Output (Speaker / Headphones)
-```
+- Designed for offline newspaper-to-audio conversion.
+- Camera-based newspaper image capture.
+- OCR-based printed text extraction.
+- Text normalization before speech generation.
+- Offline text-to-speech conversion.
+- Raspberry Pi-based hardware approach.
+- Designed with accessibility and ease of use in mind.
 
-**Main Controller:** Raspberry Pi 5 (4GB/8GB) — runs all on-device processing
-**User Interaction:** Tactile buttons (Start / Next / Prev / Repeat / Power) + voice guidance
-**Storage:** microSD card (optional local logging/image storage)
-**Power:** Power bank / UPS HAT
+## Technology Evaluation
 
-### System Features
-- ✅ Works fully offline
-- ✅ Real-time processing
-- ✅ Voice guidance and feedback
-- ✅ Handles multi-column layouts
-- ✅ Portable and affordable
+Different technologies were researched and evaluated during development to identify suitable options for the system.
 
----
+- **Tesseract OCR:** Initially explored for text recognition, but produced inconsistent results on some newspaper backgrounds.
+- **YOLO:** Considered for layout and object detection, but its computational requirements were a concern for Raspberry Pi deployment.
+- **PaddleOCR Mobile:** Evaluated and selected for printed text extraction.
+- **Piper TTS:** Evaluated for generating speech without requiring an internet connection.
+- **pyttsx3:** Explored during the initial TTS evaluation, but its voice output did not meet the desired quality.
 
-## 🔄 Solution Evolution
+## Project Structure
 
-The project went through four major iterations before arriving at the final architecture:
-
-| Phase | Approach | Outcome |
-|-------|----------|---------|
-| **1 — Baseline** | Tesseract OCR + pyttsx3 | Blind to column layout; robotic eSpeak audio |
-| **2 — Algorithmic & Audio Upgrades** | Custom OpenCV column detection + Piper TTS | Fixed audio quality; layout issues persisted |
-| **3 — YOLO Trial** | Custom YOLO model for headline/text/photo detection | Promising accuracy, but too heavy for Raspberry Pi |
-| **4 — Final Architecture** | PaddleOCR Mobile (replacing Tesseract & YOLO) | Deterministic, reliable, edge-optimized pipeline |
-
-### What Worked
-- **PaddleOCR Mobile** — the turning point; deterministic outputs, handled skewed angles and complex layouts reliably
-- **Piper TTS** — drastically improved user experience with natural speech
-- **Custom photo-skipping & column-ordering logic** — highly effective at preserving reading order
-
-### What Didn't
-- **Tesseract OCR** — inconsistent (misread background objects, unpredictably skipped headlines)
-- **YOLO layout detection** — accurate but too computationally heavy for the Raspberry Pi
-- **pyttsx3** — poor, robotic audio quality on Linux (eSpeak backend)
-
----
-
-## 🛠️ Tech Stack
-
-**Programming Language:** Python 3.9+
-
-**Core Libraries / Firmware:**
-- `opencv-python` (cv2) — image preprocessing, denoising, skew correction, photo-skipping
-- `paddleocr` — lightweight, edge-optimized OCR
-- `piper-tts` — high-quality offline text-to-speech synthesis
-- `RPi.GPIO` — physical button/tactile interaction
-
-**Design & Fabrication:**
-- Autodesk Fusion 360 / SolidWorks — hardware mounting/enclosure design
-- 3D print slicing software
-- Laser-cut enclosure design
-
----
-
-## 🔩 Hardware / Bill of Materials
-
-| # | Item | Specification | Qty | Price (₹) |
-|---|------|---------------|-----|-----------|
-| 1 | Raspberry Pi 5 (8GB RAM) | ARM Cortex-A76 CPU, 64-bit | 1 | 19,618 |
-| 2 | Logitech Brio 100 Webcam | Full HD 1080p | 1 | 3,899 |
-| 3 | Power Bank | 10,000 mAh, USB-A | 1 | 1,500 |
-| 4 | SD Card | SanDisk Ultra 64GB microSD | 1 | 1,600 |
-| 5 | Raspberry Pi 5 PSU | 100–240 VAC adapter | 1 | 1,235 |
-| 6 | Jumper Wires | M–M, F–F, F–F combo | 4 | 499 |
-| 7 | Breadboard | REES52, battery powered | 1 | 300 |
-| 8 | Push Buttons | 12V, 50mA | 1 | 199 |
-| 9 | Resistor | 220 Ω | 1 | 200 |
-| 10 | LEDs | 5mm diodes | 1 | 100 |
-| 11 | Heat Sink | — | 1 | 300 |
-| 12 | Speaker | 5W | 1 | 600 |
-| 13 | Micro-HDMI to HDMI Cable | — | 1 | 459 |
-| 14 | USB to Type-C Cable | Portronics Konnect X | 1 | 150 |
-
-**Total BoM Cost: ₹30,659**
-
-### Component Justification
-- **Raspberry Pi 5:** ARM Cortex-A76 core provides the compute headroom needed to run PaddleOCR Mobile inference and Piper TTS synthesis together in real time.
-- **Logitech Brio 100 (1080p):** Compact newspaper fonts required a high-resolution, fixed-focus camera; mobile-phone webcam prototyping (via IP Webcam) introduced too much perspective distortion.
-- **Piper TTS:** Chosen over heavier neural TTS options (Kokoro, MegaTTS) because it balances natural, non-robotic speech with fast inference on ARM hardware.
-
----
-
-## 📁 Project Structure (suggested)
-
-```
-blind-byte/
-├── src/
-│   ├── capture/          # Camera image acquisition
-│   ├── preprocessing/    # OpenCV: denoising, skew correction, contrast
-│   ├── layout/           # Column detection & reading-order logic
-│   ├── ocr/               # PaddleOCR Mobile integration
-│   ├── tts/               # Piper TTS integration
-│   └── controller/        # GPIO / button interaction logic
-├── hardware/
-│   ├── 3d-design/         # Enclosure 3D print files
-│   └── laser-cut/         # Laser-cut design files
-├── docs/                  # Architecture diagrams, documentation
-└── README.md
+```text
+Newspaper/
+│
+├── main.py
+├── capture_frame.py
+├── preprocess_image.py
+├── extract_text.py
+├── normalize_text.py
+├── speak_text.py
+├── gpio_buttons.py
+├── README.md
+└── .gitignore
 ```
 
----
+## Team Contributions
 
-## 🚀 Getting Started
+We collaboratively researched and evaluated different OCR and offline Text-to-Speech technologies, with each member testing different approaches on their laptops. We worked together on selecting suitable technologies, Raspberry Pi implementation, GPIO-based button controls, hardware integration, and the physical tabletop setup. We also contributed to system testing and project documentation.
 
-### Prerequisites
-- Raspberry Pi 5 (4GB/8GB) running Raspberry Pi OS
-- Python 3.9+
-- Logitech Brio 100 (or similar 1080p) webcam
-- Speaker/headphones for audio output
+### My Contribution – Bhavadharini P
 
-### Installation
-```bash
-git clone <your-repo-url>
-cd blind-byte
-pip install -r requirements.txt
-```
+- Researched and evaluated different OCR and offline Text-to-Speech technologies.
+- Set up and tested the OCR-to-TTS workflow.
+- Worked on code refinement and debugging to improve text extraction and speech output.
+- My implementation was taken forward for final team evaluation and integration.
 
-### Running the System
-```bash
-python src/main.py
-```
+## Project Outcome
 
-> All processing runs on-device — no internet connection required.
-
----
-
-## 👥 Team — Alpha Team 2
-
-| Name | Role | Focus Area |
-|------|------|-----------|
-| Gokilshree E S | AI & DS | Edge AI system architecture, module integration, project leadership |
-| Abinaya R | AI & DS | System testing, QA, technical documentation |
-| Abhimanyoo K K | AI & DS | Computer vision (OpenCV), image preprocessing, layout detection |
-| Abinanth N B | MCE | Raspberry Pi hardware, GPIO, thermal management, power distribution |
-| Bhavadharini P | AI & DS | Offline TTS integration, user-interaction audio design |
-| Shankaran A | EEE | OCR engine evaluation & optimization (PaddleOCR, EasyOCR, Tesseract) |
-
----
+Blind Byte explored an offline, Raspberry Pi-based approach to making printed newspaper content more accessible through speech. The project provided practical experience in Python, computer vision, OCR, text normalization, offline speech technologies, debugging, hardware integration, and collaborative development.
 
 ## 📎 Resources
 
@@ -200,10 +90,6 @@ python src/main.py
 - **Design Files (3D/Laser Cut):** [View here](https://drive.google.com/drive/folders/1fuSufkdPWixXwZf-2qpzZ3pcUXw2vT0m?usp=drive_link)
 - **Meeting Minutes:** [View here](https://drive.google.com/drive/folders/1PuwnlbZIJdxPuFKWKS3p0b1Tfs3hVhRH?usp=drive_link)
 
----
+## Acknowledgment
 
-
-
-## 🙏 Acknowledgments
-
-Built as part of a product development challenge focused on accessible, offline-first assistive technology.
+Developed as a team project focused on accessible technology and offline-first assistive solutions.
